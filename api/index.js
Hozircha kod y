@@ -1,0 +1,63 @@
+
+const BOT_TOKEN = process.env.BOT_TOKEN;
+
+async function sendMessage(chatId, text) {
+  await fetch(`https://api.telegram.org/bot${BOT_TOKEN}/sendMessage`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json"
+    },
+    body: JSON.stringify({
+      chat_id: chatId,
+      text: text
+    })
+  });
+}
+
+module.exports = async (req, res) => {
+  if (req.method !== "POST") {
+    return res.status(200).send("Rixtad PUBG Bot is running!");
+  }
+
+  const message = req.body?.message;
+
+  if (!message || !message.text) {
+    return res.status(200).send("OK");
+  }
+
+  const chatId = message.chat.id;
+  const text = message.text;
+
+  if (text === "/start") {
+    await sendMessage(
+      chatId,
+      "🎮 RIХTAD PUBG BOT\n\nXush kelibsiz!\n\n/help — Buyruqlar\n/profile — Profil\n/sensitivity — Sensitivity\n/tournaments — Turnirlar"
+    );
+  } 
+  
+  else if (text === "/help") {
+    await sendMessage(chatId,
+      "📋 BOT BUYRUQLARI\n\n/start — Boshlash\n/profile — PUBG profil\n/sensitivity — Sezgirlik\n/tournaments — Turnirlar"
+    );
+  }
+
+  else if (text === "/profile") {
+    await sendMessage(chatId,
+      "👤 PUBG PROFIL\n\nTez orada profilingizni shu yerda ko‘rishingiz mumkin!"
+    );
+  }
+
+  else if (text === "/sensitivity") {
+    await sendMessage(chatId,
+      "🎯 PUBG SENSITIVITY\n\nTez orada sensitivity sozlamalari qo‘shiladi!"
+    );
+  }
+
+  else if (text === "/tournaments") {
+    await sendMessage(chatId,
+      "🏆 RIХTAD TURNIRLARI\n\nTurnirlar tez orada e'lon qilinadi!"
+    );
+  }
+
+  return res.status(200).send("OK");
+};
