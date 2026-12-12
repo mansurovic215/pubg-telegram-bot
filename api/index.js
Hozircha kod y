@@ -1,63 +1,235 @@
 
+
 const BOT_TOKEN = process.env.BOT_TOKEN;
 
-async function sendMessage(chatId, text) {
-  await fetch(`https://api.telegram.org/bot${BOT_TOKEN}/sendMessage`, {
+const API = `https://api.telegram.org/bot${BOT_TOKEN}`;
+
+// Sensitivity bazasi
+// Bu yerga keyinchalik tekshirilgan profillar qo'shiladi.
+const profiles = {
+  TDM: [],
+  CLASSIC: [],
+  WOW: [],
+  METRO: []
+};
+
+const modes = {
+  TDM: "🎯 TDM",
+  CLASSIC: "🏆 Classic",
+  WOW: "🌍 WOW",
+  METRO: "🚇 Metro Royale"
+};
+
+async function telegram(method, data) {
+  const response = await fetch(`${API}/${method}`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json"
     },
-    body: JSON.stringify({
-      chat_id: chatId,
-      text: text
-    })
+    body: JSON.stringify(data)
   });
+
+  const result = await response.json();
+
+  if (!result.ok) {
+    throw new Error(result.description || "Telegram API error");
+  }
+
+  return result;
+}
+
+async function sendMessage(chatId, text, keyboard) {
+  const data = {
+    chat_id: chatId,
+    text
+  };
+
+  if (keyboard) {
+    data.reply_markup = keyboard;
+  }
+
+  return telegram("sendMessage", data);
+}
+
+function mainMenu() {
+  return {
+    inline_keyboard: [
+      [
+        { text: "🎯 TDM", callback_data: "mode:TDM" },
+        { text: "🏆 Classic", callback_data: "mode:CLASSIC" }
+      ],
+      [
+        { text: "🌍 WOW", callback_data: "mode:WOW" },
+        { text: "🚇 Metro Royale", callback_data: "mode:METRO" }
+      ],
+      [
+        { text: "🔎 Sensitivity qidirish", callback_data: "search" }
+      ],
+      [
+        { text: "📱 Telefonlar", callback_data: "phones" },
+        { text: "ℹ️ Yordam", callback_data: "help" }
+      ]
+    ]
+  };
+}
+
+function normalizeMode(mode) {
+  const value = mode.toUpperCase().trim();
+
+  const aliases = {
+    "TDM": "TDM",
+    "CLASSIC": "CLASSIC",
+    "WOW": "WOW",
+    "METRO": "METRO",
+    "METRO ROYALE": "METRO"
+  };
+
+  return aliases[value] || null;
+}
+
+async function handleMessage(message) {
+  const chatId = message.chat.id;
+  const text = (message.text || "").trim();
+
+  if (text === "/start") {
+    return sendMessage(
+      chatId,
+      "🎮 RIXTAD PUBG BOT\n\nXush kelibsiz!\n\nBu yerda PUBG Mobile uchun turli rejimlarga mos sensitivity profillarini qidirishingiz mumkin.\n\nKerakli bo'limni tanlang:",
+      mainMenu()
+    );
+  }
+
+  if (text === "/help") {
+    return sendMessage(
+      chatId,
+      "📋 YORDAM\n\n/start — Asosiy menyu\n/help — Yordam\n/search — Sensitivity qidirish\n\nQidirish formati:\n/search TDM | Redmi 13 | ON | 5\n\nON — Gyroscope yoqilgan\nOFF — Gyroscope o'chirilgan\n\nOxirgi raqam barmoqlar soni."
+    );
+  }
+
+  if (text === "/search") {
+    return sendMessage(
+      chatId,
+      "🔎 SENSITIVITY QIDIRISH\n\nQuyidagi formatda yuboring:\n\n/search TDM | Redmi 13 | ON | 5\n\nMasalan:\n/search CLASSIC | iPhone 13 | OFF | 4"
+    );
+  }
+
+  if (text.startsWith("/search ")) {
+    const parts = text.substring(8).split("|").map(x => x.trim());
+
+    if (parts.length !== 4) {
+      return sendMessage(
+        chatId,
+        "❌ Ma'lumotlar noto'g'ri.\n\nFormat:\n/search TDM | Redmi 13 | ON | 5"
+      );
+    }
+
+    const mode = normalizeMode(parts[0]);
+    const phone = parts[1];
+    const gyro = parts[2].toUpperCase();
+    const fingers = Number(parts[3]);
+
+    if (!mode || !phone || !["ON", "OFF"].includes(gyro) ||
+        ![2, 3, 4, 5].includes(fingers)) {
+      return sendMessage(
+        chatId,
+        "❌ Ma'lumotlarni tekshiring.\n\nRejim: TDM, CLASSIC, WOW yoki METRO\nGyroscope: ON yoki OFF\nBarmoqlar: 2, 3, 4 yoki 5"
+      );
+    }
+
+    const results = profiles[mode].filter(profile =>
+      profile.phone.toLowerCase() === phone.toLowerCase() &&
+      profile.gyroscope === gyro &&
+      profile.fingers === fingers
+    );
+
+    if (results.length === 0) {
+      return sendMessage(
+        chatId,
+        `🔎 QIDIRUV NATIJASI\n\nRejim: ${modes[mode]}\nTelefon: ${phone}\nGyroscope: ${gyro}\nBarmoqlar: ${fingers}\n\n❌ Hozircha mos tasdiqlangan profil topilmadi.\n\nYangi profillar bazaga qo'shilishi bilan bu yerda ko'rinadi.`
+      );
+    }
+
+    const resultText = results.map((p, i) =>
+      `${i + 1}. ${p.name}\nCamera: ${p.camera}\nADS: ${p.ads}\nGyroscope: ${p.gyro}`
+    ).join("\n\n");
+
+    return sendMessage(chatId, `✅ TOPILDI!\n\n${resultText}`);
+  }
+
+  return sendMessage(
+    chatId,
+    "Buyruqni tushunmadim. /start ni bosing."
+  );
+}
+
+async function handleCallback(callback) {
+  const chatId = callback.message.chat.id;
+  const data = callback.data;
+
+  await telegram("answerCallbackQuery", {
+    callback_query_id: callback.id
+  });
+
+  if (data === "search") {
+    return sendMessage(
+      chatId,
+      "🔎 Qidirish uchun quyidagi formatni yuboring:\n\n/search TDM | Redmi 13 | ON | 5"
+    );
+  }
+
+  if (data === "help") {
+    return sendMessage(chatId, 
+      "📋 YORDAM\n\n/search — Sensitivity qidirish\n/start — Asosiy menyu"
+    );
+  }
+
+  if (data === "phones") {
+    return sendMessage(
+      chatId,
+      "📱 TELEFON MODELI BO'YICHA QIDIRISH\n\nTelefoningiz modelini qidiruv buyrug'ida yozing.\n\nMasalan:\n/search TDM | Redmi 13 | ON | 5"
+    );
+  }
+
+  if (data.startsWith("mode:")) {
+    const mode = normalizeMode(data.substring(5));
+
+    if (!mode) return;
+
+    return sendMessage(
+      chatId,
+      `${modes[mode]} BO'LIMI\n\nTelefon modeli, Gyroscope va barmoqlar sonini tanlab qidiring.\n\nMasalan:\n/search ${mode} | Redmi 13 | ON | 5`
+    );
+  }
 }
 
 module.exports = async (req, res) => {
-  if (req.method !== "POST") {
-    return res.status(200).send("Rixtad PUBG Bot is running!");
+  if (req.method === "GET") {
+    return res.status(200).send("RIХTAD PUBG BOT IS READY");
   }
 
-  const message = req.body?.message;
+  if (req.method !== "POST") {
+    return res.status(405).send("Method not allowed");
+  }
 
-  if (!message || !message.text) {
+  if (!BOT_TOKEN) {
+    return res.status(500).send("BOT_TOKEN is missing");
+  }
+
+  try {
+    const update = req.body;
+
+    if (update.message) {
+      await handleMessage(update.message);
+    }
+
+    if (update.callback_query) {
+      await handleCallback(update.callback_query);
+    }
+
+    return res.status(200).send("OK");
+
+  } catch (error) {
+    console.error("Bot error:", error);
     return res.status(200).send("OK");
   }
-
-  const chatId = message.chat.id;
-  const text = message.text;
-
-  if (text === "/start") {
-    await sendMessage(
-      chatId,
-      "🎮 RIХTAD PUBG BOT\n\nXush kelibsiz!\n\n/help — Buyruqlar\n/profile — Profil\n/sensitivity — Sensitivity\n/tournaments — Turnirlar"
-    );
-  } 
-  
-  else if (text === "/help") {
-    await sendMessage(chatId,
-      "📋 BOT BUYRUQLARI\n\n/start — Boshlash\n/profile — PUBG profil\n/sensitivity — Sezgirlik\n/tournaments — Turnirlar"
-    );
-  }
-
-  else if (text === "/profile") {
-    await sendMessage(chatId,
-      "👤 PUBG PROFIL\n\nTez orada profilingizni shu yerda ko‘rishingiz mumkin!"
-    );
-  }
-
-  else if (text === "/sensitivity") {
-    await sendMessage(chatId,
-      "🎯 PUBG SENSITIVITY\n\nTez orada sensitivity sozlamalari qo‘shiladi!"
-    );
-  }
-
-  else if (text === "/tournaments") {
-    await sendMessage(chatId,
-      "🏆 RIХTAD TURNIRLARI\n\nTurnirlar tez orada e'lon qilinadi!"
-    );
-  }
-
-  return res.status(200).send("OK");
 };
